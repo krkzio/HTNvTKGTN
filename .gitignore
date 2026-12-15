@@ -1,0 +1,17 @@
+# Build output
+build/
+firmware_esp32_cam/build*/
+firmware_esp32_cam/sdkconfig
+firmware_esp32_cam/sdkconfig.old
+firmware_esp32_cam/managed_components/
+
+# Secrets (D08): only secrets.example.h is committed
+firmware_esp32_cam/main/secrets.h
+
+# Python
+tools/.venv/
+__pycache__/
+.pytest_cache/
+
+# Captured images
+data/**/captures/
