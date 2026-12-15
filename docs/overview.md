@@ -15,7 +15,7 @@ Cột **Trạng thái** dùng một trong bốn giá trị: `Chưa bắt đầu`
 
 | Phase | Tên | Nhánh | Độ khó | Cần xong trước | Yêu cầu chính trong spec | Phần cứng cần có | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| [P0](phases/phase-00.md) | Khung repo, công cụ, firmware rỗng | `main` | Dễ | | NFR4, NFR8 | ESP32-CAM, USB-TTL | Đang làm |
+| [P0](phases/phase-00.md) | Khung repo, công cụ, firmware rỗng | `main` | Dễ | | NFR4, NFR8 | ESP32-CAM, USB-TTL | Chờ nghiệm thu |
 | [P1](phases/phase-01.md) | B3: tái hiện ví dụ `esp32-camera`, số liệu bộ nhớ nền | `baseline-b3` | Vừa | P0 | D12, Bảng 3.10 (B3) | + camera, Wi-Fi | Chưa bắt đầu |
 | [P2](phases/phase-02.md) | `app_config.h`, `filter`, `fsm` + test trên PC | `feat/sensor-filter` → `feat/fsm-alert` | Vừa | P0 | FR211, FR212, NFR1, NFR2 | Không | Chưa bắt đầu |
 | [P3](phases/phase-03.md) | Khung `$ALRT`, `serial_logger.py`, bộ khung mẫu dùng chung | `feat/comm-uart-http`, `feat/pc-monitor` | Vừa | P2 | FR221, FR32 (phần UART) | Không | Chưa bắt đầu |
