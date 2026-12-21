@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obstacle monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FFFFFF;--soft:#F6F7F8;--line:#E5E7EB;--ink:#111111;--mute:#6B7280;--accent:#2F4A6D;
+  --safe:#16A34A;--warn:#D97706;--crit:#DC2626;--lv:var(--mute);
+  --sans:"Be Vietnam Pro",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+body[data-l="0"]{--lv:var(--safe)}body[data-l="1"]{--lv:var(--warn)}body[data-l="2"]{--lv:var(--crit)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1376px;margin:0 auto;padding:0 32px}
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:14px;height:60px}
+.logo{width:30px;height:30px;border-radius:4px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:500}
+.name{font-size:17px;font-weight:400;letter-spacing:-.01em}
+.sp{flex:1}
+#conn{font-size:13px;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
+#conn::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--crit)}
+#conn.on::before{background:var(--safe)}
+#clock{font-size:13px;color:var(--mute)}
+.hero{display:flex;align-items:flex-end;gap:24px;padding:40px 0 32px}
+.hero h1{font-size:52px;line-height:1.05;font-weight:400;letter-spacing:-.035em;display:flex;align-items:center;gap:18px}
+.hero h1::before{content:"";flex:none;width:14px;height:14px;border-radius:50%;background:var(--lv)}
+body[data-l="2"] .hero h1::before{animation:blink 1s steps(1,end) infinite}
+@keyframes blink{50%{opacity:.2}}
+.hero p{margin-top:10px;color:var(--mute);font-size:16px;padding-left:32px}
+.btn{font:500 14px var(--sans);height:40px;padding:0 18px;border-radius:4px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap}
+.btn:hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.5;cursor:default;filter:none}
+.btn:focus-visible,.link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.link{font:400 13px var(--sans);background:none;border:0;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:32px;padding-bottom:28px}
+.kpi span{display:block;font-size:13px;color:var(--mute)}
+.kpi b{display:block;font-size:34px;font-weight:400;letter-spacing:-.02em;line-height:1.25;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi b small{font-size:15px;color:var(--mute);margin-left:5px;letter-spacing:0}
+.kpi em{display:block;font-style:normal;font-size:12px;color:var(--mute);min-height:18px}
+#k-d2{color:var(--lv);font-weight:500}
+.row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;border-top:1px solid var(--line);padding-top:24px}
+.card h2{font-size:16px;font-weight:500}
+.card .sub{font-size:13px;color:var(--mute);margin-top:2px}
+.chartbox{position:relative;margin-top:16px}
+#chart{display:block;width:100%;height:330px}
+@media (max-width:560px){#chart{height:240px}.top #clock{display:none}}
+#chart text{font:400 11px var(--sans);fill:var(--mute)}
+#tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:12px;display:flex;flex-direction:column;min-width:110px}
+#tip b{font-size:15px;font-weight:500}
+#tip span{color:var(--mute)}
+.photo{background:var(--soft);padding:20px}
+.photo .hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#frame{position:relative;margin-top:16px;aspect-ratio:4/3;border-radius:4px;overflow:hidden;background:var(--line)}
+#frame img{width:100%;height:100%;object-fit:cover;display:block}
+#frame .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}
+.pmeta{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px;color:var(--mute);min-height:24px}
+#ptag{flex:none;white-space:nowrap;font-size:12px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 8px}
+#thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+#thumbs button{padding:0;border:1px solid transparent;border-radius:4px;overflow:hidden;cursor:pointer;aspect-ratio:4/3;background:var(--line);opacity:.65}
+#thumbs button.sel{opacity:1;border-color:var(--ink)}
+#thumbs button:hover{opacity:1}
+#thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+footer{border-top:1px solid var(--line);margin-top:28px}
+footer .wrap{padding:14px 32px 24px;font:400 11px var(--mono);color:var(--mute)}
+[hidden]{display:none!important}
+@media (max-width:900px){.row{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.hero{flex-direction:column;align-items:flex-start}.hero h1{font-size:38px}}
+@media (prefers-reduced-motion:reduce){body[data-l="2"] .hero h1::before{animation:none}}
+</style>
+</head>
+<body data-l="x">
+<header class="top"><div class="wrap">
+  <span class="logo">SM</span><span class="name">Obstacle monitor</span>
+  <span class="sp"></span>
+  <span id="conn">Waiting for board</span>
+  <span id="clock" class="mono">--:--:--</span>
+</div></header>
+<main class="wrap">
+  <section class="hero">
+    <div><h1 id="title">Waiting.</h1><p id="sub">Waiting for the board to send readings.</p></div>
+    <span class="sp"></span>
+    <button class="btn" id="snap">Take photo</button>
+  </section>
+  <section class="kpis">
+    <div class="kpi"><span>Distance</span><b id="k-d">—</b><em id="k-d2"></em></div>
+    <div class="kpi"><span>Approach speed</span><b id="k-v">—</b><em id="k-v2"></em></div>
+    <div class="kpi"><span>Time to impact</span><b id="k-t">—</b><em id="k-t2"></em></div>
+    <div class="kpi"><span>State</span><b id="k-s">—</b><em id="k-s2"></em></div>
+  </section>
+  <section class="row">
+    <div class="card">
+      <h2>Distance</h2><p class="sub">Last 5 minutes · hollow dots mark the first photo of each alert</p>
+      <div class="chartbox"><svg id="chart" role="img" aria-label="Distance over the last 5 minutes"></svg><div id="tip" hidden></div></div>
+    </div>
+    <div class="card photo">
+      <div class="hd"><h2>Latest photo</h2><button class="link" id="latest" hidden>Back to latest</button></div>
+      <div id="frame"><div class="empty">No photos yet</div></div>
+      <div class="pmeta"><span id="ptag" hidden></span><span id="pcap"></span></div>
+      <div id="thumbs"></div>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap" id="foot"></div></footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const DANGER = 80, WARN = 150, MAXD = 400, OFFLINE_MS = 3000, COOLDOWN_MS = 2000, KEEP_MS = 3600 * 1000;
+const WHY_ZONE = 1, WHY_TTC = 2, WHY_CRIT = 4, WHY_BG = 8, TTC_NONE = 65535;
+const cfgName = c => !c ? 'old' : (c & 14) === 14 ? 'V3' : (c & 6) === 6 ? 'V2' : (c & 2) ? 'V1' : (c & 4) ? 'V0+TTC' : 'V0';
+const p2 = n => String(n).padStart(2, '0');
+const hms = t => { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+const sec1 = ms => (ms / 1000).toFixed(1);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const num = v => Number.isFinite(+v) ? +v : 0;
+
+const S = {samples: [], events: [], photos: [], skew: 0, last: null, lastRxLocal: 0,
+  good: 0, bad: 0, today: {alerts: 0, photos: 0}, snapping: 0, srvOk: false, mock: false,
+  cdStart: 0, view: null};
+
+function onTelemetry(m, live) {
+  const s = {t: num(m.rx) - S.skew, d: num(m.dist), raw: num(m.raw), l: num(m.level), st: num(m.state), f: !!m.fault,
+    up: num(m.up), rssi: num(m.rssi), heap: num(m.heap), spd: num(m.spd), ttc: m.ttc === undefined ? TTC_NONE : num(m.ttc),
+    bg: num(m.bg), why: num(m.why), cfg: num(m.cfg)};
+  if (live) {
+    S.lastRxLocal = Date.now();
+    if (m.good !== undefined) { S.good = num(m.good); S.bad = num(m.bad); }
+  }
+  if (s.st === 3 && (!S.last || S.last.st !== 3)) S.cdStart = live ? Date.now() : s.t;
+  S.samples.push(s);
+  const cut = Date.now() - KEEP_MS;
+  while (S.samples.length && S.samples[0].t < cut) S.samples.shift();
+  S.last = s;
+}
+function onEvent(m, live) {
+  const e = {t: num(m.rx) - S.skew, kind: String(m.kind), dist: num(m.dist), level: num(m.level),
+    from: m.from_level === null || m.from_level === undefined ? null : num(m.from_level), why: num(m.why)};
+  S.events.push(e);
+  if (S.events.length > 200) S.events.shift();
+  if (live && e.kind === 'level' && e.level > (e.from ?? 0)) S.today.alerts++;
+}
+function onPhoto(m, live) {
+  const p = {t: num(m.rx) - S.skew, dist: num(m.dist), level: num(m.level), manual: !!m.manual,
+    url: m.url || '/captures/' + encodeURIComponent(String(m.file)), person: m.person ?? -1, aiMs: num(m.ai_ms),
+    ok: typeof m.person_ok === 'boolean' ? m.person_ok : null};
+  S.photos.push(p);
+  if (S.photos.length > 40) S.photos.shift();
+  if (live) { S.today.photos++; S.snapping = 0; }
+}
+
+async function loadHistory() {
+  const r = await fetch('/api/history?s=3600', {cache: 'no-store'});
+  if (!r.ok) throw new Error('history ' + r.status);
+  const h = await r.json(), st = h.status;
+  S.skew = num(st.server_now) - Date.now();
+  S.samples = []; S.events = []; S.photos = []; S.last = null;
+  h.telemetry.forEach(m => onTelemetry(m, false));
+  h.events.forEach(m => onEvent(m, false));
+  h.photos.forEach(m => onPhoto(m, false));
+  S.good = num(st.good); S.bad = num(st.bad);
+  S.today = {alerts: num(st.today.alerts), photos: num(st.today.photos)};
+  S.lastRxLocal = st.online ? Date.now() - Math.max(0, num(st.server_now) - num(st.last_rx)) : 0;
+}
+function connect() {
+  const es = new EventSource('/stream');
+  let first = true;
+  es.onopen = () => { S.srvOk = true; if (!first) loadHistory().catch(() => {}); first = false; };
+  es.onerror = () => { S.srvOk = false; };
+  es.onmessage = ev => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === 'telemetry') onTelemetry(m, true);
+    else if (m.type === 'event') onEvent(m, true);
+    else if (m.type === 'photo') onPhoto(m, true);
+  };
+}
+
+function startMock() {
+  S.mock = true; S.srvOk = false; S.skew = 0;
+  document.body.classList.add('mock');
+  const fake = (txt, person) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><rect width="640" height="480" fill="#E5E7EB"/>${person ? '<circle cx="320" cy="170" r="62" fill="#9CA3AF"/><rect x="230" y="245" width="180" height="235" fill="#9CA3AF"/>' : '<rect x="250" y="300" width="140" height="120" fill="#9CA3AF"/>'}<text x="24" y="40" font-family="sans-serif" font-size="18" fill="#6B7280">${txt}</text></svg>`);
+  const want = parseFloat(new URLSearchParams(location.search).get('mock'));
+  const off = Number.isFinite(want) ? want - (Date.now() / 1000) % 40 : 0;
+  const distAt = t => {
+    const c = (((t / 1000 + off) % 40) + 40) % 40;
+    if (c < 5.5) return 380 - c * 60;
+    if (c < 14) return 50 + Math.sin(c * 3) * 2;
+    if (c < 26) return 50 + (c - 14) * 28;
+    return 380;
+  };
+  let up = (3 * 3600 + 14 * 60) * 1000, level = 0, state = 0, cd = 0, cnt = 0, frame = 0, lastD = 380;
+  const photo = (t, manual, d, l, live) => {
+    frame++;
+    const person = !manual && frame % 5 !== 0, score = person ? 70 + (frame * 7) % 28 : 8 + (frame * 11) % 30;
+    onPhoto({rx: t, dist: d, level: l, manual: +manual, url: fake(`SIMULATED PHOTO · ${manual ? 'MANUAL · ' : ''}FRAME ${frame}`, person), person: score, ai_ms: 960 + (frame * 13) % 30, person_ok: score >= 60}, live);
+  };
+  const step = (t, live) => {
+    up += 500; cnt++;
+    if (cnt % 97 === 0) return;
+    const d = Math.max(2, Math.round(distAt(t) + Math.sin(cnt * 1.7) * 1.5));
+    const spd = Math.round((lastD - d) * 2);
+    lastD = d;
+    const ttc = spd >= 25 && d <= 300 ? Math.min(65534, Math.round(d * 1000 / spd)) : TTC_NONE;
+    let target = d < DANGER || (level === 2 && d < DANGER + 10) ? 2 : d <= WARN || (level >= 1 && d <= WARN + 10) ? 1 : 0;
+    let why = target ? WHY_ZONE : 0;
+    if (ttc !== TTC_NONE && ttc < 1500 && target < 2) { target = 2; why = WHY_TTC; }
+    else if (ttc !== TTC_NONE && ttc < 3000 && target < 1) { target = 1; why = WHY_TTC; }
+    let snapNow = false;
+    if (state === 3 && t - cd >= COOLDOWN_MS) state = target === 2 ? 1 : target;
+    if (state !== 3) {
+      if (target === 2 && state !== 2) { state = 2; snapNow = true; }
+      else if (state === 2) { state = 3; cd = t; }
+      else state = target;
+    }
+    const prev = level;
+    level = state >= 2 ? 2 : target;
+    onTelemetry({rx: t, up, raw: d, dist: d, level, state, fault: 0, rssi: -52 - (cnt % 5), heap: 118000 - (cnt * 37) % 600,
+      spd, ttc, bg: 0, why, cfg: 15, good: S.good + 1, bad: S.bad + (cnt % 151 === 0 ? 1 : 0)}, live);
+    if (level !== prev) onEvent({rx: t, kind: 'level', dist: d, level, from_level: prev, why}, live);
+    if (snapNow) { if (live) setTimeout(() => photo(Date.now(), false, d, 2, true), 1100); else photo(t + 1100, false, d, 2, false); }
+  };
+  const now0 = Date.now();
+  onEvent({rx: now0 - 300500, kind: 'boot', dist: 0, level: 0}, false);
+  onEvent({rx: now0 - 300000, kind: 'online', dist: 0, level: 0}, false);
+  for (let i = 600; i > 0; i--) step(now0 - i * 500, i <= 8);
+  photo(now0 - 95000, true, 380, 0, false);
+  S.photos.sort((x, y) => x.t - y.t);
+  S.today = {alerts: S.events.filter(e => e.kind === 'level' && e.level > (e.from ?? 0)).length, photos: S.photos.length};
+  S.mockSnap = () => setTimeout(() => photo(Date.now(), true, S.last?.d ?? 0, S.last?.l ?? 0, true), 1200);
+  setInterval(() => step(Date.now(), true), 500);
+}
+
+const TITLE = ['All clear.', 'Object in the warning zone.', 'Danger.'];
+const STN = ['Idle', 'Warning', 'Alert', 'Cooldown'];
+const levelKey = now => !S.last || now - S.lastRxLocal > OFFLINE_MS ? 'x' : S.last.f ? 'f' : String(S.last.l);
+
+function whyText(s) {
+  if (s.l > 0 && (s.why & WHY_TTC) && !(s.why & (WHY_ZONE | WHY_CRIT))) return `Object approaching fast, impact in ${sec1(s.ttc)} s.`;
+  if (s.why & WHY_CRIT) return `Object right at the sensor, ${s.d} cm away.`;
+  if (s.l === 2) return `Object ${s.d} cm away, inside the 80 cm zone.`;
+  if (s.l === 1) return `Object ${s.d} cm away, inside the 150 cm zone.`;
+  if (s.why & WHY_BG) return `A still object at ${s.d} cm is treated as background.`;
+  return 'Nothing inside the warning zones.';
+}
+
+const chart = $('chart'), tip = $('tip');
+let hoverX = null;
+function drawChart(now) {
+  const W = chart.clientWidth, narrow = W < 560, H = narrow ? 240 : 330, L = 40, R = narrow ? 56 : 116, T = 14, B = 28;
+  if (!W) return;
+  const span = 300000, t0 = now - span;
+  const X = t => L + (t - t0) / span * (W - L - R), Y = d => T + (1 - Math.min(d, MAXD) / MAXD) * (H - T - B);
+  let o = '';
+  for (const d of [0, 100, 200, 300, 400]) {
+    o += `<line x1="${L}" x2="${W - R}" y1="${Y(d)}" y2="${Y(d)}" stroke="var(--line)" ${d ? 'stroke-dasharray="3 4"' : ''}/>`;
+    o += `<text x="${L - 10}" y="${Y(d) + 4}" text-anchor="end">${d}</text>`;
+  }
+  for (let m = 0; m <= 5; m++) if (!narrow || m === 0 || m === 5) o += `<text x="${X(t0 + m * 60000)}" y="${H - 6}" text-anchor="${m === 0 ? 'start' : m === 5 ? 'end' : 'middle'}">${m === 5 ? 'now' : '−' + (5 - m) + ' min'}</text>`;
+  for (const [d, k] of [[WARN, 'warning'], [DANGER, 'danger']]) {
+    o += `<line x1="${L}" x2="${W - R}" y1="${Y(d)}" y2="${Y(d)}" stroke="var(--mute)" stroke-opacity=".55"/>`;
+    o += `<text x="${W - R + 10}" y="${Y(d) + 4}">${narrow ? d + ' cm' : d + ' cm · ' + k}</text>`;
+  }
+  const segs = []; let cur = null, prev = null;
+  for (const s of S.samples) {
+    if (s.t < t0 - 1000) continue;
+    if (s.f || !prev || s.t - prev.t > 1500 || prev.f) { cur = null; }
+    if (!s.f) { if (!cur) segs.push(cur = []); cur.push([X(s.t), Y(s.d)]); }
+    prev = s;
+  }
+  const base = Y(0);
+  for (const g of segs) {
+    const line = g.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+    o += `<path d="${line}L${g.at(-1)[0].toFixed(1)} ${base}L${g[0][0].toFixed(1)} ${base}Z" fill="var(--ink)" fill-opacity=".05"/>`;
+    o += `<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  let lastDot = 0;
+  for (const p of S.photos) if (p.t >= t0 && p.dist && p.t - lastDot > 8000 && (lastDot = p.t)) o += `<circle cx="${X(p.t)}" cy="${Y(p.dist)}" r="4.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>`;
+  if (S.last && !S.last.f && now - S.lastRxLocal < OFFLINE_MS) o += `<circle cx="${X(S.last.t)}" cy="${Y(S.last.d)}" r="5" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/>`;
+  tip.hidden = true;
+  if (hoverX !== null && hoverX >= L && hoverX <= W - R) {
+    const t = t0 + (hoverX - L) / (W - L - R) * span;
+    let best = null;
+    for (const s of S.samples) if (s.t >= t0 && (!best || Math.abs(s.t - t) < Math.abs(best.t - t))) best = s;
+    if (best && Math.abs(best.t - t) < 3000) {
+      const x = X(best.t);
+      o += `<line x1="${x}" x2="${x}" y1="${T}" y2="${base}" stroke="var(--ink)" stroke-opacity=".35"/>`;
+      if (!best.f) o += `<circle cx="${x}" cy="${Y(best.d)}" r="4" fill="var(--ink)"/>`;
+      tip.hidden = false;
+      tip.innerHTML = `<span class="mono">${hms(best.t)}</span><b>${best.f ? 'sensor fault' : best.d + ' cm'}</b><span>level ${best.l}</span>`;
+      tip.style.left = Math.min(x + 12, W - 150) + 'px';
+      tip.style.top = (best.f ? T : Math.max(T, Y(best.d) - 60)) + 'px';
+    }
+  }
+  chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  chart.innerHTML = o;
+}
+chart.addEventListener('mousemove', e => { hoverX = e.clientX - chart.getBoundingClientRect().left; drawChart(Date.now()); });
+chart.addEventListener('mouseleave', () => { hoverX = null; drawChart(Date.now()); });
+
+const aiText = p => p.ok === null ? '' : `${p.ok ? 'Person' : 'No person'} ${p.person}%`;
+let shownUrl = '', thumbKey = '';
+function drawPhoto() {
+  const list = S.photos.slice().reverse();
+  const p = S.view && list.includes(S.view) ? S.view : list[0];
+  if (!p) {
+    if (shownUrl !== '-') { $('frame').innerHTML = '<div class="empty">No photos yet</div>'; $('pcap').textContent = ''; shownUrl = '-'; }
+  } else if (shownUrl !== p.url) {
+    shownUrl = p.url;
+    $('frame').innerHTML = `<img src="${esc(p.url)}" alt="Photo taken at ${hms(p.t)}">`;
+    $('ptag').textContent = aiText(p);
+    $('ptag').hidden = p.ok === null;
+    $('pcap').innerHTML = `<span class="mono">${hms(p.t)}</span> · ${p.dist ? p.dist + ' cm · ' : ''}${p.manual ? 'manual' : 'auto, level 2'}`;
+  }
+  $('latest').hidden = !S.view;
+  const key = list.length + ':' + (list[0]?.url ?? '') + ':' + (p?.url ?? '');
+  if (key !== thumbKey) {
+    thumbKey = key;
+    $('thumbs').innerHTML = list.slice(0, 4).map(q => `<button class="${q === p ? 'sel' : ''}" data-u="${esc(q.url)}" aria-label="View photo from ${hms(q.t)}"><img src="${esc(q.url)}" alt="" loading="lazy"></button>`).join('');
+  }
+}
+
+function render() {
+  const now = Date.now(), s = S.last, L = levelKey(now), online = L !== 'x', ok = online && !s.f;
+  document.body.dataset.l = L;
+  $('clock').textContent = hms(now);
+  $('conn').textContent = online ? 'Board connected' : S.lastRxLocal ? 'Connection lost' : 'Waiting for board';
+  $('conn').className = online ? 'on' : '';
+  if (L === 'x') { $('title').textContent = S.lastRxLocal ? 'Connection lost.' : 'Waiting for board.'; $('sub').textContent = S.lastRxLocal ? `No data since ${hms(S.lastRxLocal)}. The readings below are out of date.` : 'Waiting for the board to send readings.'; }
+  else if (L === 'f') { $('title').textContent = 'Sensor fault.'; $('sub').textContent = 'No echo received. Check the HC-SR04P wiring.'; }
+  else { $('title').textContent = TITLE[s.l]; $('sub').textContent = whyText(s); }
+  $('k-d').innerHTML = ok ? `${s.d}<small>cm</small>` : '—';
+  $('k-d2').textContent = ok ? `level ${s.l} · ${['safe', 'warning', 'danger'][s.l]}` : '';
+  $('k-v').innerHTML = ok && s.spd >= 10 ? `${s.spd}<small>cm/s</small>` : '—';
+  $('k-v2').textContent = !ok ? '' : s.spd >= 10 ? '↘ approaching' : s.spd <= -10 ? '↗ moving away' : 'not moving';
+  $('k-t').innerHTML = ok && s.ttc !== TTC_NONE ? `${sec1(s.ttc)}<small>s</small>` : '—';
+  $('k-t2').textContent = !ok ? '' : s.ttc !== TTC_NONE ? 'at the current speed' : 'nothing approaching';
+  const left = ok && s.st === 3 ? Math.max(0, COOLDOWN_MS - (now - S.cdStart)) : 0;
+  $('k-s').textContent = ok ? STN[s.st] ?? '—' : '—';
+  $('k-s2').textContent = ok && s.st === 3 ? `${sec1(left)} s until it can alert again` : ok && s.st === 2 ? 'buzzer 5 Hz · photo taken' : ok && s.st === 1 ? 'buzzer 2 Hz' : '';
+  const busy = S.snapping && now - S.snapping < 5000;
+  $('snap').disabled = !online || busy;
+  $('snap').textContent = busy ? 'Taking photo…' : 'Take photo';
+  $('foot').textContent = s ? `Firmware ${cfgName(s.cfg)} · Wi-Fi ${s.rssi} dBm · Updated ${hms(S.lastRxLocal || s.t)}${S.mock ? ' · Simulated data' : ''}` : '';
+  drawPhoto();
+  if (hoverX === null) drawChart(now);
+}
+
+$('snap').addEventListener('click', async () => {
+  S.snapping = Date.now(); S.view = null; render();
+  if (S.mock) { S.mockSnap(); return; }
+  try { const r = await fetch('/api/snap', {method: 'POST'}); if (!r.ok) S.snapping = 0; } catch { S.snapping = 0; }
+  render();
+});
+$('thumbs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-u]'); if (!b) return;
+  const p = S.photos.find(q => q.url === b.dataset.u); if (!p) return;
+  S.view = p === S.photos.at(-1) ? null : p; render();
+});
+$('latest').addEventListener('click', () => { S.view = null; render(); });
+
+(async () => {
+  if (new URLSearchParams(location.search).has('mock') || location.protocol === 'file:') startMock();
+  else {
+    try { await loadHistory(); connect(); }
+    catch { startMock(); }
+  }
+  render();
+  setInterval(render, 200);
+  addEventListener('resize', () => drawChart(Date.now()));
+})();
+}
+</script>
+</body>
+</html>

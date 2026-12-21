@@ -1,0 +1,9 @@
+firmware_esp32_cam/build/
+firmware_esp32_cam/managed_components/
+firmware_esp32_cam/sdkconfig
+firmware_esp32_cam/sdkconfig.old
+firmware_esp32_cam/main/secrets.h
+pc_tools/.venv/
+pc_tools/data/
+__pycache__/
+*.pyc
