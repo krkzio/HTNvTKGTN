@@ -63,6 +63,21 @@ void comm_uart_send_measure(const fsm_input_t *in, const fsm_output_t *out, uint
 #endif
 }
 
+/* In dòng #E: chân Echo có lên, có xuống không, sau bao lâu */
+void comm_uart_send_echo(uint32_t ts_ms, const sensor_echo_t *echo)
+{
+#if (MEASURE_LOG_ENABLED == 1)
+    if (echo != NULL) {
+        (void)printf("#E,TS=%" PRIu32 ",BUSY=%" PRIu32 ",UP=%d,RISE=%" PRIu32 ",DOWN=%d,W=%" PRIu32 "\n",
+                     ts_ms, echo->busy_ms, echo->rose ? 1 : 0, echo->rise_us, echo->fell ? 1 : 0,
+                     echo->width_us);
+    }
+#else
+    (void)ts_ms;
+    (void)echo;
+#endif
+}
+
 /* In dòng #H: thời gian gửi HTTP, kích thước ảnh, mã trả về */
 void comm_uart_send_http_stat(uint32_t ts_ms, uint32_t http_ms, uint32_t len, int32_t status)
 {

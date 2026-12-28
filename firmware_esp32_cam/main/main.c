@@ -26,6 +26,20 @@
 static const char *TAG = "main";
 static QueueHandle_t xAlertQueue = NULL;
 static QueueHandle_t xTelemetryBox = NULL;
+static QueueHandle_t xAiResult = NULL;
+static QueueHandle_t xAiRequest = NULL;
+
+/* Kết quả AI gửi về task đo */
+typedef struct {
+    uint32_t photo_ms;
+    int16_t  score_pct;
+} ai_result_t;
+
+static portMUX_TYPE s_peak_mux = portMUX_INITIALIZER_UNLOCKED;
+static bool s_peak_spd_set = false;
+static int16_t s_peak_spd = 0;
+static uint16_t s_peak_ttc = (uint16_t)TTC_NONE;
+static int16_t s_peak_ttc_spd = 0;
 
 #define BUZZER_OFF_LEVEL    ((BUZZER_ACTIVE_LEVEL == 1U) ? 0U : 1U)
 
@@ -166,6 +180,47 @@ static void enqueue_event(const event_t *ev, uint32_t *last_log_ms, bool *logged
     }
 }
 
+/* Ghi tốc độ lớn nhất và TTC nhỏ nhất kể từ lần lấy trước */
+static void peak_record(const motion_t *m)
+{
+    const int32_t mag = (m->speed_cm_s < 0) ? -(int32_t)m->speed_cm_s : (int32_t)m->speed_cm_s;
+    taskENTER_CRITICAL(&s_peak_mux);
+    const int32_t peak_mag = (s_peak_spd < 0) ? -(int32_t)s_peak_spd : (int32_t)s_peak_spd;
+    if (m->speed_valid && (!s_peak_spd_set || (mag > peak_mag))) {
+        s_peak_spd = m->speed_cm_s;
+        s_peak_spd_set = true;
+    }
+    if (m->ttc_ms < s_peak_ttc) {
+        s_peak_ttc = m->ttc_ms;
+        s_peak_ttc_spd = m->speed_cm_s;
+    }
+    taskEXIT_CRITICAL(&s_peak_mux);
+}
+
+/* Lấy giá trị đỉnh vào bản số liệu rồi xóa */
+static void peak_take(telemetry_t *t)
+{
+    taskENTER_CRITICAL(&s_peak_mux);
+    const bool spd_set = s_peak_spd_set;
+    const int16_t spd = s_peak_spd;
+    const uint16_t ttc = s_peak_ttc;
+    const int16_t ttc_spd = s_peak_ttc_spd;
+    s_peak_spd_set = false;
+    s_peak_spd = 0;
+    s_peak_ttc = (uint16_t)TTC_NONE;
+    s_peak_ttc_spd = 0;
+    taskEXIT_CRITICAL(&s_peak_mux);
+    if (!t->fault) {
+        if (ttc != (uint16_t)TTC_NONE) {
+            t->ttc = ttc;
+            t->spd = ttc_spd;
+        } else if (spd_set) {
+            t->spd = spd;
+        } else {
+        }
+    }
+}
+
 /* Ghi số liệu mới nhất vào hộp thư telemetry (ghi đè, không chờ) */
 static void publish_telemetry(const fsm_input_t *in, const fsm_output_t *out)
 {
@@ -217,9 +272,20 @@ static void task_sensor_fsm(void *arg)
         in.filter_ready = ready;
         in.raw_cm = valid ? raw_cm : 0U;
         in.dist_cm = dist_cm;
+        ai_result_t ai;
+        while (xQueueReceive(xAiResult, &ai, 0) == pdTRUE) {
+            motion_note_ai(ai.photo_ms, ai.score_pct);
+        }
         motion_update(valid && ready, dist_cm, in.now_ms, &in.motion);
+        if (in.motion.want_ai) {
+            const uint8_t request = 1U;
+            (void)xQueueOverwrite(xAiRequest, &request);
+        }
         const bool has_ev = fsm_step(&in, &ev, &out);
         const int64_t exec_i64 = esp_timer_get_time() - t0_us;
+        if (!out.sensor_fault) {
+            peak_record(&in.motion);
+        }
         const uint32_t exec_us = (uint32_t)exec_i64;
         if (out.reset_filter) {
             filter_reset();
@@ -240,6 +306,11 @@ static void task_sensor_fsm(void *arg)
         if ((bg_now != 0U) && (bg_now != bg_prev_cm)) {
             // cppcheck-suppress [misra-c2012-10.1, misra-c2012-10.4]
             ESP_LOGI(TAG, "background learned: %" PRIu32 " cm", (uint32_t)bg_now);
+        } else if ((bg_now == 0U) && (bg_prev_cm != 0U) && !out.sensor_fault) {
+            // cppcheck-suppress [misra-c2012-10.1, misra-c2012-10.4]
+            ESP_LOGI(TAG, "background cleared (was %" PRIu32 " cm, now %" PRIu32 " cm)",
+                     (uint32_t)bg_prev_cm, (uint32_t)dist_cm);
+        } else {
         }
         bg_prev_cm = bg_now;
         if ((out.level > level_prev) && ((out.why & FSM_WHY_TTC) != 0U)) {
@@ -257,23 +328,26 @@ static void task_sensor_fsm(void *arg)
             publish_telemetry(&in, &out);
         }
         comm_uart_send_measure(&in, &out, exec_us);
+        sensor_echo_t echo;
+        sensor_last_echo(&echo);
+        comm_uart_send_echo(in.now_ms, &echo);
         wdt_feed(wdt_on);
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(SCAN_PERIOD_MS));
     }
 }
 
 /* Chụp một ảnh mới; true nếu *fb có ảnh */
-static bool take_photo(camera_fb_t **fb, bool wdt_on)
+static bool take_photo(camera_fb_t **fb, uint32_t *photo_ms, bool wdt_on)
 {
+    *photo_ms = now_ms();
     const bool ok = camera_is_available() && (camera_capture(fb) == ESP_OK);
     wdt_feed(wdt_on);
     return ok;
 }
 
-/* Nhận diện người, gửi ảnh qua Wi-Fi rồi trả bộ đệm cho camera */
-static void upload_photo(camera_fb_t *fb, const telemetry_t *t, bool manual, bool wdt_on)
+/* Nhận diện người trên một ảnh và báo điểm cho task đo */
+static person_result_t run_ai(const camera_fb_t *fb, uint32_t photo_ms, bool wdt_on)
 {
-    static uint32_t s_fail = 0U;
     person_result_t ai = { .score_pct = -1, .ms = 0U };
 #if (AI_ENABLED == 1)
     if (person_is_available()) {
@@ -281,9 +355,36 @@ static void upload_photo(camera_fb_t *fb, const telemetry_t *t, bool manual, boo
         wdt_feed(wdt_on);
         // cppcheck-suppress [misra-c2012-10.1, misra-c2012-10.4]
         ESP_LOGI(TAG, "person %d%% (%" PRIu32 " ms)", (int)ai.score_pct, ai.ms);
-        comm_uart_send_ai_stat(t->up_ms, ai.ms, (int32_t)ai.score_pct);
+        comm_uart_send_ai_stat(photo_ms, ai.ms, (int32_t)ai.score_pct);
+        if (ai.score_pct >= 0) {
+            const ai_result_t result = { .photo_ms = photo_ms, .score_pct = (int16_t)ai.score_pct };
+            (void)xQueueSend(xAiResult, &result, 0);
+        }
     }
+#else
+    (void)fb;
+    (void)photo_ms;
+    (void)wdt_on;
 #endif
+    return ai;
+}
+
+/* Chụp và chạy AI để quyết định việc học nền, không gửi ảnh */
+static void check_photo(bool wdt_on)
+{
+    camera_fb_t *fb = NULL;
+    uint32_t photo_ms = 0U;
+    if (person_is_available() && take_photo(&fb, &photo_ms, wdt_on)) {
+        (void)run_ai(fb, photo_ms, wdt_on);
+        camera_release(fb);
+    }
+}
+
+/* Nhận diện người, gửi ảnh qua Wi-Fi rồi trả bộ đệm cho camera */
+static void upload_photo(camera_fb_t *fb, uint32_t photo_ms, const telemetry_t *t, bool manual, bool wdt_on)
+{
+    static uint32_t s_fail = 0U;
+    const person_result_t ai = run_ai(fb, photo_ms, wdt_on);
     const esp_err_t err = photo_upload(fb, t->up_ms, t->dist_cm, t->level, manual, ai.score_pct, ai.ms);
     wdt_feed(wdt_on);
     if (err != ESP_OK) {
@@ -300,7 +401,8 @@ static void handle_event(const event_t *ev, bool wdt_on)
 {
     static char s_json[JSON_BUF_LEN];
     camera_fb_t *fb = NULL;
-    const bool cam_ok = ev->capture && take_photo(&fb, wdt_on);
+    uint32_t photo_ms = 0U;
+    const bool cam_ok = ev->capture && take_photo(&fb, &photo_ms, wdt_on);
     const size_t len = tlm_format_event(ev, cam_ok, s_json, sizeof(s_json));
     if (len > 0U) {
         const esp_err_t err = comm_http_post_json("/api/event", s_json, len, NULL, 0U);
@@ -315,7 +417,7 @@ static void handle_event(const event_t *ev, bool wdt_on)
             .up_ms = ev->ts_ms, .raw_cm = ev->dist_cm, .dist_cm = ev->dist_cm, .level = ev->level,
             .state = 0U, .fault = false, .rssi = 0, .heap = 0U,
         };
-        upload_photo(fb, &t, false, wdt_on);
+        upload_photo(fb, photo_ms, &t, false, wdt_on);
     }
 }
 
@@ -328,6 +430,7 @@ static bool send_telemetry(telemetry_t *t, bool wdt_on)
     static esp_err_t s_prev_err = ESP_OK;
     bool snap = false;
     if (xQueuePeek(xTelemetryBox, t, 0) == pdTRUE) {
+        peak_take(t);
         t->rssi = comm_wifi_rssi();
         t->heap = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
         const size_t len = tlm_format_telemetry(t, s_json, sizeof(s_json));
@@ -371,12 +474,17 @@ static void task_comm_network(void *arg)
         if (xQueueReceive(xAlertQueue, &ev, pdMS_TO_TICKS(COMM_POLL_MS)) == pdTRUE) {
             handle_event(&ev, wdt_on);
         }
+        uint8_t request;
+        if (xQueueReceive(xAiRequest, &request, 0) == pdTRUE) {
+            check_photo(wdt_on);
+        }
         const uint32_t now = now_ms();
         if ((uint32_t)(now - tlm_ms) >= TELEMETRY_PERIOD_MS) {
             tlm_ms = now;
             camera_fb_t *fb = NULL;
-            if (send_telemetry(&tlm, wdt_on) && take_photo(&fb, wdt_on)) {
-                upload_photo(fb, &tlm, true, wdt_on);
+            uint32_t photo_ms = 0U;
+            if (send_telemetry(&tlm, wdt_on) && take_photo(&fb, &photo_ms, wdt_on)) {
+                upload_photo(fb, photo_ms, &tlm, true, wdt_on);
             }
         }
     }
@@ -435,7 +543,9 @@ void app_main(void)
     }
     xAlertQueue = xQueueCreate(ALERT_QUEUE_LEN, sizeof(event_t));
     xTelemetryBox = xQueueCreate(1U, sizeof(telemetry_t));
-    if ((xAlertQueue == NULL) || (xTelemetryBox == NULL)) {
+    xAiResult = xQueueCreate(AI_RESULT_QUEUE_LEN, sizeof(ai_result_t));
+    xAiRequest = xQueueCreate(1U, sizeof(uint8_t));
+    if ((xAlertQueue == NULL) || (xTelemetryBox == NULL) || (xAiResult == NULL) || (xAiRequest == NULL)) {
         fatal_init_error("xQueueCreate", ESP_ERR_NO_MEM);
     }
     BaseType_t ok = xTaskCreatePinnedToCore(task_comm_network, "comm_network", TASK_COMM_STACK,

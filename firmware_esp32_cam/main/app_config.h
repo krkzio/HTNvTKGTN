@@ -33,7 +33,9 @@
 #define CAM_SENSOR_ENABLE       (1)
 
 /* Đo khoảng cách HC-SR04P */
+#ifndef SCAN_PERIOD_MS
 #define SCAN_PERIOD_MS          (50U)
+#endif
 #define TRIG_PULSE_US           (10U)
 #define ECHO_TIMEOUT_US         (25000U)
 #define ECHO_SOUND_SPEED_M_S    (343U)
@@ -48,6 +50,9 @@
 #define FILTER_ENABLED          (1)
 #endif
 #define FILTER_WIN_SIZE         (5U)
+#ifndef MEDIAN_ENABLED
+#define MEDIAN_ENABLED          (1)
+#endif
 #if (FILTER_ENABLED == 1)
 #define CONFIRM_CYCLES          (3U)
 #define HYST_CM                 (10U)
@@ -81,7 +86,18 @@
 #define DIST_CRITICAL_CM        (30U)
 #define BG_TOL_CM               (8U)
 #define BG_LEARN_MS             (10000U)
-#define BG_MARGIN_CM            (20U)
+#ifndef AI_ENABLED
+#define AI_ENABLED              (1)
+#endif
+#ifndef BG_AI_GATE
+#define BG_AI_GATE              (((AI_ENABLED == 1) && (BG_ENABLED == 1)) ? 1 : 0)
+#endif
+#ifndef BG_AI_PERSON_PCT
+#define BG_AI_PERSON_PCT        (20)
+#endif
+#define BG_AI_CLEAR_MIN         (3U)
+#define BG_AI_CHECK_MS          (3000U)
+#define BG_AI_MAX_CM            (DIST_WARN_CM + HYST_CM + BG_TOL_CM)
 
 /* Nhịp LED và còi */
 #define LED_HEARTBEAT_ON_MS     (100U)
@@ -135,9 +151,6 @@
 #define CAM_FB_COUNT            (1U)
 
 /* AI nhận diện người */
-#ifndef AI_ENABLED
-#define AI_ENABLED              (1)
-#endif
 #define AI_INPUT_SIZE           (96U)
 #define AI_DECODE_W             (160U)
 #define AI_DECODE_H             (120U)
@@ -150,6 +163,7 @@
 #define TASK_COMM_PRIO          (5U)
 #define TASK_SENSOR_CORE        (1)
 #define TASK_COMM_CORE          (0)
+#define AI_RESULT_QUEUE_LEN     (4U)
 #define ALERT_QUEUE_LEN         (8U)
 #define QUEUE_DROP_LOG_PERIOD_MS (1000U)
 

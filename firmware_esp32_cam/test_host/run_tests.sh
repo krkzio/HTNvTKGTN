@@ -5,7 +5,7 @@ MAIN=../main
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 status=0
-for variant in "V2:" "V0:-DBG_ENABLED=0 -DTTC_ENABLED=0"; do
+for variant in "V3:" "V2:-DAI_ENABLED=0" "V0:-DBG_ENABLED=0 -DTTC_ENABLED=0 -DAI_ENABLED=0"; do
     name=${variant%%:*}
     flags=${variant#*:}
     echo "================ $name ================"

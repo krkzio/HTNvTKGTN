@@ -360,6 +360,7 @@ void fsm_init(void)
     s_motion.bg_cm = 0U;
     s_motion.bg_valid = false;
     s_motion.is_bg = false;
+    s_motion.want_ai = false;
     s_why = 0U;
     s_pattern = PATTERN_NONE;
     s_phase = 0U;
